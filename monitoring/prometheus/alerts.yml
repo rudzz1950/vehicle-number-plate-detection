@@ -1,0 +1,105 @@
+groups:
+- name: alpr
+  rules:
+  # API Alerts
+  - alert: HighAPIErrorRate
+    expr: rate(http_requests_total{status_code=~"5..", path=~"/api/.*"}[5m]) / rate(http_requests_total{path=~"/api/.*"}[5m]) * 100 > 2
+    for: 5m
+    labels:
+      severity: critical
+    annotations:
+      summary: "High API error rate on {{ $labels.endpoint }}"
+      description: "API error rate is {{ $value | humanize }}% for {{ $labels.endpoint }} ({{ $labels.method }})"
+
+  - alert: HighAPILatency
+    expr: histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{path=~"/api/.*"}[5m])) by (le, endpoint)) > 0.5
+    for: 5m
+    labels:
+      severity: warning
+    annotations:
+      summary: "High API latency on {{ $labels.endpoint }}"
+      description: "95th percentile API latency is {{ $value | humanize }}s for {{ $labels.endpoint }}"
+
+  # System Alerts
+  - alert: ServiceDown
+    expr: up == 0
+    for: 1m
+    labels:
+      severity: critical
+    annotations:
+      summary: "Service {{ $labels.job }} is down"
+      description: "{{ $labels.instance }} of job {{ $labels.job }} has been down for more than 1 minute."
+
+  - alert: ContainerRestarted
+    expr: changes(container_start_time_seconds{name=~"alpr.*"}[5m]) > 0
+    for: 0m
+    labels:
+      severity: warning
+    annotations:
+      summary: "Container {{ $labels.name }} restarted"
+      description: "Container {{ $labels.name }} has restarted"
+
+  # Resource Alerts
+  - alert: HighCPUUsage
+    expr: sum(rate(container_cpu_usage_seconds_total{name=~"alpr.*"}[1m])) by (name) * 100 > 80
+    for: 5m
+    labels:
+      severity: warning
+    annotations:
+      summary: "High CPU usage on {{ $labels.name }}"
+      description: "{{ $labels.name }} is using {{ $value | humanize }}% of CPU"
+
+  - alert: HighMemoryUsage
+    expr: (container_memory_usage_bytes{name=~"alpr.*"} / container_spec_memory_limit_bytes{name=~"alpr.*"} * 100) > 85
+    for: 5m
+    labels:
+      severity: warning
+    annotations:
+      summary: "High memory usage on {{ $labels.name }}"
+      description: "{{ $labels.name }} is using {{ $value | humanize }}% of its memory limit"
+
+  - alert: DiskSpaceLow
+    expr: (node_filesystem_avail_bytes{mountpoint="/"} * 100) / node_filesystem_size_bytes{mountpoint="/"} < 15
+    for: 15m
+    labels:
+      severity: warning
+    annotations:
+      summary: "Low disk space on {{ $labels.instance }}"
+      description: "Only {{ $value | humanize }}% free space left on {{ $labels.mountpoint }}"
+
+  - alert: DiskSpaceCritical
+    expr: (node_filesystem_avail_bytes{mountpoint="/"} * 100) / node_filesystem_size_bytes{mountpoint="/"} < 5
+    for: 5m
+    labels:
+      severity: critical
+    annotations:
+      summary: "CRITICAL: Disk space critically low on {{ $labels.instance }}"
+      description: "Only {{ $value | humanize }}% free space left on {{ $labels.mountpoint }}"
+
+  # ALPR Specific Alerts
+  - alert: ALPRProcessingErrors
+    expr: rate(alpr_processing_errors_total[5m]) > 0
+    for: 1m
+    labels:
+      severity: warning
+    annotations:
+      summary: "ALPR processing errors detected"
+      description: "{{ $value | humanize }} ALPR processing errors in the last 5 minutes"
+
+  - alert: ALPRLowConfidence
+    expr: rate(alpr_detections_total{confidence<0.7}[5m]) / rate(alpr_detections_total[5m]) > 0.2
+    for: 10m
+    labels:
+      severity: warning
+    annotations:
+      summary: "High rate of low-confidence ALPR detections"
+      description: "{{ $value | humanize }}% of ALPR detections have low confidence (<0.7)"
+
+  - alert: ALPRNoDetections
+    expr: rate(alpr_detections_total[5m]) == 0
+    for: 5m
+    labels:
+      severity: critical
+    annotations:
+      summary: "No ALPR detections in the last 5 minutes"
+      description: "No license plates have been detected in the last 5 minutes"

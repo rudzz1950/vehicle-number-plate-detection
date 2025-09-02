@@ -1,0 +1,147 @@
+{
+  "name": "ALPR System Alerts",
+  "interval": "1m",
+  "rules": [
+    {
+      "grafana_alert": {
+        "title": "High CPU Usage",
+        "condition": "B",
+        "no_data_state": "NoData",
+        "exec_err_state": "Error",
+        "for": "5m",
+        "data": [
+          {
+            "refId": "A",
+            "query": "sum(rate(container_cpu_usage_seconds_total{name=~\"alpr.*\"}[1m])) by (name) * 100",
+            "datasourceUid": "prometheus",
+            "queryType": "timeSeriesQuery"
+          },
+          {
+            "refId": "B",
+            "datasourceUid": "__expr__",
+            "type": "classic_conditions",
+            "conditions": [
+              {
+                "evaluator": {
+                  "params": [80],
+                  "type": "gt"
+                },
+                "operator": {
+                  "type": "and"
+                },
+                "query": {
+                  "params": ["A"]
+                },
+                "reducer": {
+                  "params": [],
+                  "type": "last"
+                }
+              }
+            ]
+          }
+        ],
+        "annotations": {
+          "description": "{{ $labels.name }} is using {{ $value }}% CPU",
+          "summary": "High CPU usage on {{ $labels.name }}"
+        },
+        "labels": {
+          "severity": "warning"
+        }
+      }
+    },
+    {
+      "grafana_alert": {
+        "title": "High Memory Usage",
+        "condition": "B",
+        "no_data_state": "NoData",
+        "exec_err_state": "Error",
+        "for": "5m",
+        "data": [
+          {
+            "refId": "A",
+            "query": "sum(container_memory_usage_bytes{name=~\"alpr.*\"}) by (name) / 1024 / 1024",
+            "datasourceUid": "prometheus",
+            "queryType": "timeSeriesQuery"
+          },
+          {
+            "refId": "B",
+            "datasourceUid": "__expr__",
+            "type": "classic_conditions",
+            "conditions": [
+              {
+                "evaluator": {
+                  "params": [1024],
+                  "type": "gt"
+                },
+                "operator": {
+                  "type": "and"
+                },
+                "query": {
+                  "params": ["A"]
+                },
+                "reducer": {
+                  "params": [],
+                  "type": "last"
+                }
+              }
+            ]
+          }
+        ],
+        "annotations": {
+          "description": "{{ $labels.name }} is using {{ $value }} MB of memory",
+          "summary": "High memory usage on {{ $labels.name }}"
+        },
+        "labels": {
+          "severity": "warning"
+        }
+      }
+    },
+    {
+      "grafana_alert": {
+        "title": "Container Restarted",
+        "condition": "B",
+        "no_data_state": "NoData",
+        "exec_err_state": "Error",
+        "for": "5m",
+        "data": [
+          {
+            "refId": "A",
+            "query": "changes(container_start_time_seconds{name=~\"alpr.*\"}[5m])",
+            "datasourceUid": "prometheus",
+            "queryType": "timeSeriesQuery"
+          },
+          {
+            "refId": "B",
+            "datasourceUid": "__expr__",
+            "type": "classic_conditions",
+            "conditions": [
+              {
+                "evaluator": {
+                  "params": [0],
+                  "type": "gt"
+                },
+                "operator": {
+                  "type": "and"
+                },
+                "query": {
+                  "params": ["A"]
+                },
+                "reducer": {
+                  "params": [],
+                  "type": "last"
+                }
+              }
+            ]
+          }
+        ],
+        "annotations": {
+          "description": "Container {{ $labels.name }} has restarted {{ $value }} times in the last 5 minutes",
+          "summary": "Container {{ $labels.name }} restarted"
+        },
+        "labels": {
+          "severity": "critical"
+        }
+      }
+    }
+  ]
+}

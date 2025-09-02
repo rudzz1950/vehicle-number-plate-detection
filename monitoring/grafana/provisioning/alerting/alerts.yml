@@ -1,0 +1,75 @@
+apiVersion: 1
+
+# List of alert notification channels
+notifications:
+  - name: 'alpr-alerts'
+    type: email
+    settings:
+      addresses: 'admin@your-domain.com'
+      singleEmail: true
+      uploadImage: true
+
+# List of alert rules
+groups:
+  - name: 'ALPR System Alerts'
+    interval: '1m'
+    rules:
+      # High CPU Usage
+      - alert: HighCPUUsage
+        expr: sum(rate(container_cpu_usage_seconds_total{name=~"alpr.*"}[1m])) by (name) * 100 > 80
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'High CPU usage on {{ $labels.name }}'
+          description: '{{ $labels.name }} is using {{ $value }}% of CPU.'
+
+      # High Memory Usage
+      - alert: HighMemoryUsage
+        expr: (sum(container_memory_usage_bytes{name=~"alpr.*"}) by (name) / 1024 / 1024) > 1024
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'High memory usage on {{ $labels.name }}'
+          description: '{{ $labels.name }} is using {{ $value }} MB of memory.'
+
+      # Container Restarts
+      - alert: ContainerRestarted
+        expr: changes(container_start_time_seconds{name=~"alpr.*"}[5m]) > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Container {{ $labels.name }} restarted'
+          description: 'Container {{ $labels.name }} has restarted {{ $value }} times in the last 5 minutes.'
+
+      # High Error Rate
+      - alert: HighErrorRate
+        expr: rate(http_requests_total{status_code=~"5.."}[5m]) / rate(http_requests_total[5m]) * 100 > 5
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'High error rate on {{ $labels.endpoint }}'
+          description: 'Error rate is {{ $value }}% for {{ $labels.endpoint }} ({{ $labels.method }})'
+
+      # Database Connection Issues
+      - alert: DatabaseDown
+        expr: up{job="postgres"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Database is down!'
+          description: 'The database is not responding.'
+
+      # Low Disk Space
+      - alert: LowDiskSpace
+        expr: (node_filesystem_avail_bytes{mountpoint="/"} * 100) / node_filesystem_size_bytes{mountpoint="/"} < 20
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Low disk space on {{ $labels.instance }}'
+          description: 'Only {{ $value }}% of disk space remaining on {{ $labels.mountpoint }}'

@@ -1,0 +1,134 @@
+name: ALPR CI/CD
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+env:
+  DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+  IMAGE_NAME: alpr-system
+  VERSION: latest
+
+jobs:
+  test:
+    name: Run Tests
+    runs-on: ubuntu-latest
+    
+    services:
+      postgres:
+        image: postgres:13-alpine
+        env:
+          POSTGRES_USER: test_user
+          POSTGRES_PASSWORD: test_password
+          POSTGRES_DB: test_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.9'
+    
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements-updated.txt
+        pip install pytest pytest-cov
+    
+    - name: Run tests
+      env:
+        DATABASE_URL: postgresql://test_user:test_password@localhost:5432/test_db
+      run: |
+        pytest --cov=app --cov-report=xml
+    
+    - name: Upload coverage to Codecov
+      uses: codecov/codecov-action@v3
+      with:
+        file: ./coverage.xml
+        fail_ci_if_error: true
+
+  build-and-push:
+    name: Build and Push Docker Image
+    needs: test
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+    
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v2
+    
+    - name: Login to Docker Hub
+      uses: docker/login-action@v2
+      with:
+        username: ${{ secrets.DOCKERHUB_USERNAME }}
+        password: ${{ secrets.DOCKERHUB_TOKEN }}
+    
+    - name: Build and push
+      uses: docker/build-push-action@v4
+      with:
+        context: .
+        file: ./Dockerfile.prod
+        push: true
+        tags: ${{ env.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}:${{ env.VERSION }}
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+
+  deploy:
+    name: Deploy to Production
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+    
+    - name: Install SSH key
+      uses: shimataro/ssh-key-action@v2
+      with:
+        key: ${{ secrets.SSH_PRIVATE_KEY }}
+        known_hosts: 'just-a-placeholder'
+    
+    - name: Deploy to server
+      env:
+        SSH_HOST: ${{ secrets.SSH_HOST }}
+        SSH_USER: ${{ secrets.SSH_USER }}
+        SSH_PORT: ${{ secrets.SSH_PORT }}
+      run: |
+        # Create necessary directories
+        ssh -p $SSH_PORT $SSH_USER@$SSH_HOST \
+          "mkdir -p ~/alpr/{monitoring,db_backup,nginx}"
+        
+        # Copy necessary files
+        scp -P $SSH_PORT -r .env $SSH_USER@$SSH_HOST:~/alpr/
+        scp -P $SSH_PORT -r docker-compose.prod.yml $SSH_USER@$SSH_HOST:~/alpr/
+        scp -P $SSH_PORT -r monitoring/* $SSH_USER@$SSH_HOST:~/alpr/monitoring/
+        scp -P $SSH_PORT -r nginx/* $SSH_USER@$SSH_HOST:~/alpr/nginx/
+        scp -P $SSH_PORT backup/backup-db.sh $SSH_USER@$SSH_HOST:~/alpr/
+        
+        # Pull and restart containers
+        ssh -p $SSH_PORT $SSH_USER@$SSH_HOST \
+          "cd ~/alpr && \
+           docker-compose -f docker-compose.prod.yml pull && \
+           docker-compose -f docker-compose.prod.yml up -d --force-recreate"
+        
+        # Set up SSL certificates (first time only)
+        # ssh -p $SSH_PORT $SSH_USER@$SSH_HOST \
+        #   "cd ~/alpr && \
+        #    chmod +x init-letsencrypt.sh && \
+        #    ./init-letsencrypt.sh"

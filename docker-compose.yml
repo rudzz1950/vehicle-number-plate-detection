@@ -1,0 +1,39 @@
+version: '3.8'
+
+services:
+  web:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./static:/app/static
+      - ./best_ALPR_SET3_nosimp.onnx:/app/best_ALPR_SET3_nosimp.onnx
+    environment:
+      - USE_GPU=False
+      - DATABASE_URL=sqlite:////app/alpr.db
+    restart: unless-stopped
+
+  # Uncomment and configure if you want to use PostgreSQL instead of SQLite
+  # db:
+  #   image: postgres:13
+  #   environment:
+  #     - POSTGRES_USER=alpr_user
+  #     - POSTGRES_PASSWORD=alpr_password
+  #     - POSTGRES_DB=alpr_db
+  #   volumes:
+  #     - postgres_data:/var/lib/postgresql/data/
+  #   ports:
+  #     - "5432:5432"
+
+  # Uncomment to add Redis for caching
+  # redis:
+  #   image: redis:6
+  #   ports:
+  #     - "6379:6379"
+  #   volumes:
+  #     - redis_data:/data
+
+# Uncomment if using PostgreSQL or Redis
+# volumes:
+#   postgres_data:
+#   redis_data:
