@@ -1,9 +1,12 @@
-from pydantic import BaseSettings
+from pydantic_settings import BaseSettings
 from typing import List, Optional
 import os
 from pathlib import Path
 
 class Settings(BaseSettings):
+    class Config:
+        env_file = ".env"
+        case_sensitive = True
     # Application settings
     APP_NAME: str = "ALPR System"
     DEBUG: bool = True
